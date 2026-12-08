@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, resolve } from "path";
+import { redactUrls } from "../redact.js";
 function writeRecord(filePath, record) {
     try {
         appendFileSync(filePath, `${JSON.stringify(record)}\n`, "utf8");
@@ -111,7 +112,7 @@ export function setupDebugLogFile(skill, cliLogFile) {
         line: "debug_log_enabled",
         config: {
             filePath,
-            argv: process.argv.slice(2),
+            argv: process.argv.slice(2).map(redactUrls),
         },
     });
     return filePath;

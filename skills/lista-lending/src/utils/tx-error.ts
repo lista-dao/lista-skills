@@ -1,5 +1,6 @@
 import type { StepParam } from "@lista-dao/moolah-lending-sdk";
 import type { TxResult } from "../types.js";
+import { redactUrls } from "./redact.js";
 
 interface WalletConnectResponse {
   status?: string;
@@ -94,6 +95,14 @@ export function mapWalletConnectResponse(
     };
   }
 
+  if (response.status === "timeout") {
+    return {
+      status: "timeout",
+      reason: "wallet_request_timeout",
+      step,
+    };
+  }
+
   if (response.status === "rejected") {
     return {
       status: "rejected",
@@ -128,6 +137,17 @@ export function mapExecutionError(
     };
   }
 
+  if (
+    responses.some((r) => r.status === "timeout") ||
+    (err as { code?: string })?.code === "ETIMEDOUT"
+  ) {
+    return {
+      status: "timeout",
+      reason: "wallet_request_timeout",
+      step,
+    };
+  }
+
   const rejected = responses.find((r) => r.status === "rejected");
   if (rejected) {
     return {
@@ -137,7 +157,7 @@ export function mapExecutionError(
     };
   }
 
-  const message = (err as Error)?.message || String(err);
+  const message = redactUrls((err as Error)?.message || String(err));
 
   // Check for user rejection
   if (message.includes("User rejected") || message.includes("rejected")) {

@@ -7,6 +7,7 @@ import { loadContext, setLastFilters } from "../context.js";
 import { printJson } from "./shared/output.js";
 import type { HoldingsScope } from "../types/lista-api.js";
 import { isValidAddress } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 
 export interface HoldingsArgs {
   address?: string;
@@ -161,7 +162,7 @@ export async function cmdHoldings(args: HoldingsArgs): Promise<void> {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: (err as Error).message,
+      message: redactUrls((err as Error).message),
     });
     process.exit(1);
   }

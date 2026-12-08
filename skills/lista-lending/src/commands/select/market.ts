@@ -9,6 +9,7 @@ import {
 } from "../../utils/validators.js";
 import type { CommandResult } from "../shared/result.js";
 import type { SelectArgs } from "./types.js";
+import { redactUrls } from "../../utils/redact.js";
 
 const ZONE_SMART_LENDING = 3;
 const TERM_TYPE_FIXED = 1;
@@ -132,7 +133,7 @@ export async function runSelectMarket(args: SelectArgs): Promise<CommandResult> 
       },
     };
   } catch (err) {
-    const message = (err as Error).message || String(err);
+    const message = redactUrls((err as Error).message || String(err));
     if (message.includes("market not found") || message.includes("invalid")) {
       return {
         exitCode: 1,

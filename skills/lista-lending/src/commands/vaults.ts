@@ -13,6 +13,7 @@ import {
   isSupportedChain,
   isValidOrder,
 } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 
 export interface VaultsArgs {
   chain?: string;
@@ -134,7 +135,7 @@ export async function cmdVaults(args: VaultsArgs): Promise<void> {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: (err as Error).message,
+      message: redactUrls((err as Error).message),
     });
     process.exit(1);
   }

@@ -2,6 +2,7 @@ import { getChainId, getSDK, SUPPORTED_CHAINS } from "../../sdk.js";
 import { setSelectedVault } from "../../context.js";
 import { mapVaultUserPosition } from "../../utils/position.js";
 import { isSupportedChain, isValidAddress } from "../../utils/validators.js";
+import { redactUrls } from "../../utils/redact.js";
 export async function runSelectVault(args) {
     if (!args.walletTopic) {
         return { exitCode: 1, payload: { status: "error", reason: "--wallet-topic required" } };
@@ -89,7 +90,7 @@ export async function runSelectVault(args) {
         };
     }
     catch (err) {
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         if (message.includes("vault not found") || message.includes("invalid")) {
             return {
                 exitCode: 1,

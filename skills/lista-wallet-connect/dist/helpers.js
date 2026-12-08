@@ -8,8 +8,13 @@ import { mainnet } from "viem/chains";
 import { printErrorJson, printJson, stringifyJson } from "./output.js";
 /**
  * Find an account in session matching a namespace (e.g. "eip155").
+ * When `address` is given, only accounts with that address are considered.
  */
-export function findAccount(accounts, chainHint) {
+export function findAccount(accounts, chainHint, address) {
+    if (address) {
+        const wanted = address.toLowerCase();
+        accounts = accounts.filter((a) => a.split(":")[2]?.toLowerCase() === wanted);
+    }
     if (!chainHint)
         return accounts[0] || null;
     const exact = accounts.find((a) => a.startsWith(chainHint + ":") || a.startsWith(chainHint));
@@ -65,9 +70,17 @@ export function requireSession(sessions, topic) {
 /**
  * Require an account matching a chain hint in session, or exit.
  */
-export function requireAccount(sessionData, chainHint, label = "matching") {
-    const account = findAccount(sessionData.accounts, chainHint);
+export function requireAccount(sessionData, chainHint, label = "matching", address) {
+    const account = findAccount(sessionData.accounts, chainHint, address);
     if (!account) {
+        if (address) {
+            printErrorJson({
+                error: `Address ${address} is not an account of this session for ${chainHint}`,
+                chainHint,
+                address,
+            });
+            process.exit(1);
+        }
         printErrorJson({ error: `No ${label} account found`, chainHint });
         process.exit(1);
     }
@@ -84,6 +97,16 @@ export async function resolveAddress(addressOrEns) {
     if (!resolved)
         throw new Error(`Could not resolve ENS name: ${addressOrEns}`);
     return resolved;
+}
+/**
+ * Local wait limit hit. The wallet may still approve the request later,
+ * so this must not be treated as a rejection.
+ */
+export class WalletRequestTimeoutError extends Error {
+    constructor(timeoutMs) {
+        super(`No wallet response after ${Math.round(timeoutMs / 1000)}s. The request may still be pending in the wallet and can be approved later; check the wallet and the chain before retrying, do not resend blindly.`);
+        this.name = "WalletRequestTimeoutError";
+    }
 }
 /**
  * Wrap client.request with timeout and emit a single waiting status event.
@@ -112,7 +135,7 @@ export async function requestWithTimeout(client, requestParams, { timeoutMs = 30
     return Promise.race([
         client.request(requestParams),
         new Promise((_, reject) => {
-            setTimeout(() => reject(new Error("Request timed out after 5 minutes -- user did not respond")), timeoutMs);
+            setTimeout(() => reject(new WalletRequestTimeoutError(timeoutMs)), timeoutMs);
         }),
     ]);
 }

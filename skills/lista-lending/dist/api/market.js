@@ -4,6 +4,7 @@ import { normalizeHoldingChain } from "../utils/validators.js";
 import { mapMarketUserPosition } from "../utils/position.js";
 import { mapMarketErrorPosition } from "./error-position.js";
 import { getMarketConcurrency, getTotalBudget, mapByChainWithConcurrency, safeNormalizeHoldingChain, sortByNumericDesc, toAddress, toApiChainFilter, withRpcGuard, } from "./shared.js";
+import { redactUrls } from "../utils/redact.js";
 export async function fetchMarkets(query = {}) {
     const { chain = "eip155:56", page = 1, pageSize = 100, sort = "liquidity", order = "desc", zone, keyword, loans, collaterals, termType, smartLendingChecked = true, } = query;
     const sdk = getSDK();
@@ -84,7 +85,7 @@ export async function fetchMarketPositions(userAddress) {
             };
         }
         catch (err) {
-            const message = err.message || String(err);
+            const message = redactUrls(err.message || String(err));
             return mapMarketErrorPosition(h, chain, message);
         }
     });

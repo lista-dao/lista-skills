@@ -7,6 +7,7 @@ import { getRepayNoDebtError } from "./shared/market.js";
 import { printJson, exitWithCode } from "./shared/output.js";
 import { executeRepayTransaction } from "./repay/execute.js";
 import { buildRepaySimulationPayload } from "./repay/simulate.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdRepay(args) {
     const ctx = loadContext();
     let marketId;
@@ -47,7 +48,7 @@ export async function cmdRepay(args) {
             });
             exitWithCode(1);
         }
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         printJson(buildSdkErrorOutput(message, {
             targetType: TargetType.Market,
             targetId: marketId,

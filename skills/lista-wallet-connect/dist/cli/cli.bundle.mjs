@@ -390,7 +390,11 @@ import { parseAccountId as parseAccountId2 } from "@walletconnect/utils";
 import { normalize } from "viem/ens";
 import { createPublicClient, http } from "viem";
 import { mainnet } from "viem/chains";
-function findAccount(accounts, chainHint) {
+function findAccount(accounts, chainHint, address) {
+  if (address) {
+    const wanted = address.toLowerCase();
+    accounts = accounts.filter((a) => a.split(":")[2]?.toLowerCase() === wanted);
+  }
   if (!chainHint) return accounts[0] || null;
   const exact = accounts.find((a) => a.startsWith(chainHint + ":") || a.startsWith(chainHint));
   if (exact) return exact;
@@ -426,9 +430,17 @@ function requireSession(sessions, topic) {
   }
   return data;
 }
-function requireAccount(sessionData, chainHint, label = "matching") {
-  const account = findAccount(sessionData.accounts, chainHint);
+function requireAccount(sessionData, chainHint, label = "matching", address) {
+  const account = findAccount(sessionData.accounts, chainHint, address);
   if (!account) {
+    if (address) {
+      printErrorJson({
+        error: `Address ${address} is not an account of this session for ${chainHint}`,
+        chainHint,
+        address
+      });
+      process.exit(1);
+    }
     printErrorJson({ error: `No ${label} account found`, chainHint });
     process.exit(1);
   }
@@ -441,6 +453,14 @@ async function resolveAddress(addressOrEns) {
   if (!resolved) throw new Error(`Could not resolve ENS name: ${addressOrEns}`);
   return resolved;
 }
+var WalletRequestTimeoutError = class extends Error {
+  constructor(timeoutMs) {
+    super(
+      `No wallet response after ${Math.round(timeoutMs / 1e3)}s. The request may still be pending in the wallet and can be approved later; check the wallet and the chain before retrying, do not resend blindly.`
+    );
+    this.name = "WalletRequestTimeoutError";
+  }
+};
 async function requestWithTimeout(client, requestParams, {
   timeoutMs = 3e5,
   phase = "wallet_request",
@@ -472,7 +492,7 @@ async function requestWithTimeout(client, requestParams, {
     client.request(requestParams),
     new Promise((_, reject) => {
       setTimeout(
-        () => reject(new Error("Request timed out after 5 minutes -- user did not respond")),
+        () => reject(new WalletRequestTimeoutError(timeoutMs)),
         timeoutMs
       );
     })
@@ -534,7 +554,11 @@ async function cmdAuth(args) {
       message
     });
   } catch (err) {
-    printJson({ status: "rejected", error: err.message });
+    if (err instanceof WalletRequestTimeoutError) {
+      printJson({ status: "timeout", error: err.message });
+    } else {
+      printJson({ status: "rejected", error: err.message });
+    }
   }
   await client.core.relayer.transportClose().catch(() => {
   });
@@ -730,6 +754,22 @@ function getRpcCandidatesForChain(chainId) {
     candidates.push({ rpcUrl: normalized, source: "default" });
   }
   return candidates;
+}
+
+// src/redact.ts
+var URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
+function redactUrls(text) {
+  return text.replace(URL_PATTERN, (match) => {
+    const raw = match.replace(/[.,;:)\]]+$/, "");
+    const trailing = match.slice(raw.length);
+    try {
+      const url = new URL(raw);
+      const hasSecretParts = url.username || url.password || url.pathname.length > 1 || url.search || url.hash;
+      return `${url.protocol}//${url.host}${hasSecretParts ? "/<redacted>" : ""}${trailing}`;
+    } catch {
+      return `<redacted-url>${trailing}`;
+    }
+  });
 }
 
 // src/commands/call/constants.ts
@@ -936,7 +976,7 @@ async function cmdCall(args) {
   }
   const client = await getClient();
   const sessionData = requireSession(loadSessions(), args.topic);
-  const accountStr = requireAccount(sessionData, evmChain, "EVM");
+  const accountStr = requireAccount(sessionData, evmChain, "EVM", args.address);
   const { address: from } = parseAccount(accountStr);
   const resolvedTo = await resolveAddress(args.to);
   if (resolvedTo !== args.to) {
@@ -961,7 +1001,7 @@ async function cmdCall(args) {
       `${stringifyJson({
         action: "simulating_tx",
         rpcCandidates: rpcCandidates.map((candidate) => ({
-          rpcUrl: candidate.rpcUrl,
+          rpcUrl: redactUrls(candidate.rpcUrl),
           rpcSource: candidate.source
         }))
       })}
@@ -975,11 +1015,15 @@ async function cmdCall(args) {
     if (!simResult.success) {
       printJson({
         status: "simulation_failed",
-        error: simResult.error,
-        revertReason: simResult.revertReason,
+        error: simResult.error && redactUrls(simResult.error),
+        revertReason: simResult.revertReason && redactUrls(simResult.revertReason),
         revertData: simResult.revertData,
         revertSelector: simResult.revertSelector,
-        attempts: simResult.attempts,
+        attempts: simResult.attempts?.map((a) => ({
+          ...a,
+          rpcUrl: redactUrls(a.rpcUrl),
+          error: redactUrls(a.error)
+        })),
         hint: "Transaction would revert on-chain. Use --no-simulate to force send (not recommended)."
       });
       await client.core.relayer.transportClose().catch(() => {
@@ -989,7 +1033,7 @@ async function cmdCall(args) {
     process.stderr.write(
       `${stringifyJson({
         action: "simulation_passed",
-        rpcUrl: simResult.rpcUrl,
+        rpcUrl: redactUrls(simResult.rpcUrl),
         rpcSource: simResult.rpcSource
       })}
 `
@@ -1026,7 +1070,11 @@ async function cmdCall(args) {
       explorer: explorerUrl ? `${explorerUrl}${txHash}` : void 0
     });
   } catch (err) {
-    printJson({ status: "rejected", error: err.message });
+    if (err instanceof WalletRequestTimeoutError) {
+      printJson({ status: "timeout", error: err.message });
+    } else {
+      printJson({ status: "rejected", error: err.message });
+    }
   }
   await client.core.relayer.transportClose().catch(() => {
   });
@@ -1390,7 +1438,7 @@ function setupDebugLogFile(skill, cliLogFile) {
     line: "debug_log_enabled",
     config: {
       filePath,
-      argv: process.argv.slice(2)
+      argv: process.argv.slice(2).map(redactUrls)
     }
   });
   return filePath;

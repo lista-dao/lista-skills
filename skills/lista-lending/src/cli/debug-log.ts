@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, resolve } from "path";
+import { redactUrls } from "../utils/redact.js";
 
 type StreamName = "stdout" | "stderr";
 type WriteCallback = (err?: Error | null) => void;
@@ -137,7 +138,7 @@ export function setupDebugLogFile(skill: string, cliLogFile?: string): string | 
     line: "debug_log_enabled",
     config: {
       filePath,
-      argv: process.argv.slice(2),
+      argv: process.argv.slice(2).map(redactUrls),
     },
   });
 

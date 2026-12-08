@@ -2,6 +2,7 @@ import { getSDK, getChainId, SUPPORTED_CHAINS } from "../../sdk.js";
 import { setSelectedMarket } from "../../context.js";
 import { mapMarketUserPosition } from "../../utils/position.js";
 import { isSupportedChain, isValidAddress, isValidMarketId, } from "../../utils/validators.js";
+import { redactUrls } from "../../utils/redact.js";
 const ZONE_SMART_LENDING = 3;
 const TERM_TYPE_FIXED = 1;
 export async function runSelectMarket(args) {
@@ -116,7 +117,7 @@ export async function runSelectMarket(args) {
         };
     }
     catch (err) {
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         if (message.includes("market not found") || message.includes("invalid")) {
             return {
                 exitCode: 1,

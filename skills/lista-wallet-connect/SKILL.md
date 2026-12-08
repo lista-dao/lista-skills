@@ -82,7 +82,7 @@ You can override it by exporting `WALLETCONNECT_PROJECT_ID` in your shell.
 - Agent execution entrypoint: `node dist/cli/cli.bundle.mjs <command> ...`
 - `stdout`: JSON payloads for automation/agent parsing
 - `stderr`: progress/diagnostic logs
-- Wallet-request commands emit one `waiting_for_approval` event first, then a terminal status (`paired`/`authenticated`/`signed`/`sent`/`rejected`/`simulation_failed`/`error`).
+- Wallet-request commands emit one `waiting_for_approval` event first, then a terminal status (`paired`/`authenticated`/`signed`/`sent`/`rejected`/`timeout`/`simulation_failed`/`error`).
 - Optional debug mode: add `--debug-log-file <path>` to append structured `stdout/stderr` logs (jsonl).
 - Keep CLI/runtime JSON and debug logs in raw format (for example `eip155:1`, `eip155:56`) for stable machine parsing and troubleshooting.
 - For user-facing answers, the agent should map chain IDs to names (`eip155:1` -> `Ethereum`, `eip155:56` -> `BSC`) in rendered text/tables.
@@ -93,8 +93,9 @@ You can override it by exporting `WALLETCONNECT_PROJECT_ID` in your shell.
 - Run wallet-request commands (`pair`, `auth`, `sign`, `sign-typed-data`, `call`) as long-running streams.
 - Do not stop on `status: "waiting_for_approval"`; this is an interim event only.
 - Continue consuming output until a terminal status is received.
-- Terminal statuses: `paired`, `authenticated`, `signed`, `sent`, `rejected`, `simulation_failed`, `error`.
-- If no terminal status arrives before process timeout, return timeout as an operational error and prompt retry.
+- Terminal statuses: `paired`, `authenticated`, `signed`, `sent`, `rejected`, `timeout`, `simulation_failed`, `error`.
+- `timeout` (`auth`, `call`) means the wallet did not answer within the local wait limit (5 minutes). It is not a rejection: the request may still be pending in the wallet and can be approved later. Do not resend automatically; ask the user to check the wallet, and for `call` check the chain (sender nonce or explorer) before any retry.
+- If no terminal status arrives before process timeout, treat it like `timeout`: report it and do not resend blindly.
 - For `pair`, always try image delivery first (`qrPath` attachment, then `qrMarkdown` if supported).
 - Only send `uri` (`wc:`) when image rendering/delivery is unsupported or fails.
 - Read `deliveryPlan` in the waiting payload as the source of truth for this fallback order.
@@ -191,6 +192,7 @@ Key points:
 - Simulates via `eth_call` before sending by default.
 - On simulation failure, command returns `status: "simulation_failed"` and does not send tx.
 - Use `--no-simulate` only when you intentionally want to bypass simulation.
+- With both `--topic` and `--address`, the sender is the session account with that address; the command fails if the session does not hold that address for the chain. Without `--address`, the first session account for the chain is used.
 - `--value` accepts hex wei (`0x...`) or native decimal string (for example `0.01`).
 
 Examples:
@@ -265,7 +267,7 @@ node skills/lista-wallet-connect/dist/cli/cli.bundle.mjs version
 
 ## Common Options
 
-- `--address <0x...>`: resolve and use latest session matching address
+- `--address <0x...>`: resolve and use latest session matching address (with `--topic` on `call`: required sender address)
 - `--topic <topic>`: explicit session topic
 - `--chain <eip155:1|eip155:56>`
 - `--open` (pair): force open QR image in system viewer

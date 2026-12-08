@@ -13,6 +13,7 @@ import {
   isSupportedChain,
   isValidOrder,
 } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 
 // Zone constants
 const ZONE_SMART_LENDING = 3;
@@ -158,7 +159,7 @@ export async function cmdMarkets(args: MarketsArgs): Promise<void> {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: (err as Error).message,
+      message: redactUrls((err as Error).message),
     });
     process.exit(1);
   }

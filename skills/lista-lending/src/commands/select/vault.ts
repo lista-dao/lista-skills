@@ -5,6 +5,7 @@ import { mapVaultUserPosition } from "../../utils/position.js";
 import { isSupportedChain, isValidAddress } from "../../utils/validators.js";
 import type { CommandResult } from "../shared/result.js";
 import type { SelectArgs } from "./types.js";
+import { redactUrls } from "../../utils/redact.js";
 
 export async function runSelectVault(args: SelectArgs): Promise<CommandResult> {
   if (!args.walletTopic) {
@@ -108,7 +109,7 @@ export async function runSelectVault(args: SelectArgs): Promise<CommandResult> {
       },
     };
   } catch (err) {
-    const message = (err as Error).message || String(err);
+    const message = redactUrls((err as Error).message || String(err));
     if (message.includes("vault not found") || message.includes("invalid")) {
       return {
         exitCode: 1,

@@ -14,7 +14,9 @@ import {
   parseAccount,
   resolveAddress,
   requestWithTimeout,
+  WalletRequestTimeoutError,
 } from "../helpers.js";
+import { redactUrls } from "../redact.js";
 import { printErrorJson, printJson, stringifyJson } from "../output.js";
 import type { ParsedArgs } from "../types.js";
 import { EXPLORER_URLS } from "./call/constants.js";
@@ -48,7 +50,7 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
 
   const client = await getClient();
   const sessionData = requireSession(loadSessions(), args.topic);
-  const accountStr = requireAccount(sessionData, evmChain, "EVM");
+  const accountStr = requireAccount(sessionData, evmChain, "EVM", args.address);
   const { address: from } = parseAccount(accountStr);
 
   const resolvedTo = await resolveAddress(args.to);
@@ -76,7 +78,7 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
       `${stringifyJson({
         action: "simulating_tx",
         rpcCandidates: rpcCandidates.map((candidate) => ({
-          rpcUrl: candidate.rpcUrl,
+          rpcUrl: redactUrls(candidate.rpcUrl),
           rpcSource: candidate.source,
         })),
       })}\n`,
@@ -90,11 +92,15 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
     if (!simResult.success) {
       printJson({
         status: "simulation_failed",
-        error: simResult.error,
-        revertReason: simResult.revertReason,
+        error: simResult.error && redactUrls(simResult.error),
+        revertReason: simResult.revertReason && redactUrls(simResult.revertReason),
         revertData: simResult.revertData,
         revertSelector: simResult.revertSelector,
-        attempts: simResult.attempts,
+        attempts: simResult.attempts?.map((a) => ({
+          ...a,
+          rpcUrl: redactUrls(a.rpcUrl),
+          error: redactUrls(a.error),
+        })),
         hint: "Transaction would revert on-chain. Use --no-simulate to force send (not recommended).",
       });
       await client.core.relayer.transportClose().catch(() => {});
@@ -104,7 +110,7 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
     process.stderr.write(
       `${stringifyJson({
         action: "simulation_passed",
-        rpcUrl: simResult.rpcUrl,
+        rpcUrl: redactUrls(simResult.rpcUrl),
         rpcSource: simResult.rpcSource,
       })}\n`,
     );
@@ -141,7 +147,11 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
       explorer: explorerUrl ? `${explorerUrl}${txHash}` : undefined,
     });
   } catch (err) {
-    printJson({ status: "rejected", error: (err as Error).message });
+    if (err instanceof WalletRequestTimeoutError) {
+      printJson({ status: "timeout", error: err.message });
+    } else {
+      printJson({ status: "rejected", error: (err as Error).message });
+    }
   }
 
   await client.core.relayer.transportClose().catch(() => {});

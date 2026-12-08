@@ -1,3 +1,4 @@
+import { redactUrls } from "./redact.js";
 function toText(value) {
     if (value === null || value === undefined)
         return "";
@@ -70,6 +71,13 @@ export function mapWalletConnectResponse(response, step, explorerUrl) {
             step,
         };
     }
+    if (response.status === "timeout") {
+        return {
+            status: "timeout",
+            reason: "wallet_request_timeout",
+            step,
+        };
+    }
     if (response.status === "rejected") {
         return {
             status: "rejected",
@@ -97,6 +105,14 @@ export function mapExecutionError(err, step) {
             step,
         };
     }
+    if (responses.some((r) => r.status === "timeout") ||
+        err?.code === "ETIMEDOUT") {
+        return {
+            status: "timeout",
+            reason: "wallet_request_timeout",
+            step,
+        };
+    }
     const rejected = responses.find((r) => r.status === "rejected");
     if (rejected) {
         return {
@@ -105,7 +121,7 @@ export function mapExecutionError(err, step) {
             step,
         };
     }
-    const message = err?.message || String(err);
+    const message = redactUrls(err?.message || String(err));
     // Check for user rejection
     if (message.includes("User rejected") || message.includes("rejected")) {
         return {

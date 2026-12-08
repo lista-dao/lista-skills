@@ -9,6 +9,7 @@ import { printJson, exitWithCode } from "./shared/output.js";
 import { executeRepayTransaction } from "./repay/execute.js";
 import { buildRepaySimulationPayload } from "./repay/simulate.js";
 import type { RepayRuntime } from "./repay/types.js";
+import { redactUrls } from "../utils/redact.js";
 
 export async function cmdRepay(args: ParsedArgs): Promise<void> {
   const ctx = loadContext();
@@ -60,7 +61,7 @@ export async function cmdRepay(args: ParsedArgs): Promise<void> {
       exitWithCode(1);
     }
 
-    const message = (err as Error).message || String(err);
+    const message = redactUrls((err as Error).message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: TargetType.Market,

@@ -31,6 +31,9 @@ function requireWalletTopic(value: string | null | undefined): string {
       "No wallet connected. Use 'select' or provide --wallet-topic"
     );
   }
+  if (!/^[0-9a-fA-F]{64}$/.test(value)) {
+    throw new InputValidationError(`Invalid wallet topic: ${value}`);
+  }
   return value;
 }
 

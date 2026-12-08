@@ -7,6 +7,7 @@ import { SUPPORTED_CHAINS } from "../config.js";
 import { setLastFilters } from "../context.js";
 import { printJson } from "./shared/output.js";
 import { isPositiveInteger, isSupportedChain, isValidOrder, } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 // Zone constants
 const ZONE_SMART_LENDING = 3;
 // TermType constants
@@ -129,7 +130,7 @@ export async function cmdMarkets(args) {
         printJson({
             status: "error",
             reason: "sdk_error",
-            message: err.message,
+            message: redactUrls(err.message),
         });
         process.exit(1);
     }

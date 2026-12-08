@@ -11,6 +11,7 @@ import {
   SUPPORTED_CHAINS,
 } from "../config.js";
 import { printJson } from "./shared/output.js";
+import { redactUrls } from "../utils/redact.js";
 
 export interface ConfigArgs {
   show?: boolean;
@@ -35,7 +36,7 @@ export async function cmdConfig(args: ConfigArgs): Promise<void> {
       const defaultUrl = DEFAULT_RPCS[chain]?.[0];
 
       rpcStatus[chain] = {
-        url: customUrl || defaultUrl || "not configured",
+        url: redactUrls(customUrl || defaultUrl || "not configured"),
         source: customUrl ? "custom" : "default",
       };
     }
@@ -66,7 +67,7 @@ export async function cmdConfig(args: ConfigArgs): Promise<void> {
         status: "success",
         action: "set_rpc",
         chain: args.chain,
-        url: args.url,
+        url: redactUrls(args.url),
       });
     } catch (err) {
       printJson({
@@ -92,7 +93,7 @@ export async function cmdConfig(args: ConfigArgs): Promise<void> {
         status: "success",
         action: "clear_rpc",
         chain: args.chain,
-        revertedTo: defaultUrl,
+        revertedTo: redactUrls(defaultUrl),
       });
     } catch (err) {
       printJson({
