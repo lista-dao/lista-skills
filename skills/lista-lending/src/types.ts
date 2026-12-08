@@ -48,6 +48,11 @@ export type TxRejectedResult = TxResultBase & {
   reason: string;
 };
 
+export type TxTimeoutResult = TxResultBase & {
+  status: "timeout";
+  reason: string;
+};
+
 export type TxRevertedResult = TxResultBase & {
   status: "reverted";
   reason: string;
@@ -69,6 +74,7 @@ export type TxResult =
   | TxSentResult
   | TxPendingResult
   | TxRejectedResult
+  | TxTimeoutResult
   | TxRevertedResult
   | TxErrorResult
   | TxNeedsApprovalResult;

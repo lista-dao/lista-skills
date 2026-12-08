@@ -12,6 +12,7 @@ import { requireAmountOrAll, resolveVaultContext, } from "./shared/context.js";
 import { printJson, exitWithCode } from "./shared/output.js";
 import { buildExecutionFailureOutput, buildPendingExecutionOutput, ensureStepsGenerated, } from "./shared/tx.js";
 import { buildSdkErrorOutput } from "./shared/errors.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdWithdraw(args) {
     const ctx = loadContext();
     let operationContext;
@@ -58,6 +59,7 @@ export async function cmdWithdraw(args) {
         // 5. Execute steps via lista-wallet-connect
         const results = await executeSteps(steps, {
             topic: walletTopic,
+            address: walletAddress,
             chain,
         });
         // 6. Check result
@@ -108,7 +110,7 @@ export async function cmdWithdraw(args) {
             });
             exitWithCode(1);
         }
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         printJson(buildSdkErrorOutput(message, {
             targetType: TargetType.Vault,
             targetId: operationContext?.vaultAddress,

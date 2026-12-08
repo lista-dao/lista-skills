@@ -53,6 +53,7 @@ export async function executeBorrowTransaction(
 
   const results = await executeSteps(steps, {
     topic: walletTopic!,
+    address: walletAddress,
     chain,
   });
   const lastResult = results[results.length - 1];

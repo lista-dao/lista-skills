@@ -1,17 +1,19 @@
 /**
  * Transaction executor - bridges SDK steps to lista-wallet-connect call command
  */
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import { mapWalletConnectResponse, mapExecutionError } from "./utils/tx-error.js";
 import { getExplorerUrl, WALLET_CONNECT_CLI } from "./executor/constants.js";
 import { waitForTransactionFinality } from "./executor/receipt.js";
 export async function executeStep(step, options) {
-    const { topic, chain = "eip155:56" } = options;
+    const { topic, address, chain = "eip155:56" } = options;
     const { params } = step;
     const args = [
         "call",
         "--topic",
         topic,
+        "--address",
+        address,
         "--chain",
         chain,
         "--to",
@@ -23,10 +25,11 @@ export async function executeStep(step, options) {
         args.push("--value", params.value.toString());
     }
     try {
-        const cmd = `node "${WALLET_CONNECT_CLI}" ${args.map((a) => `"${a}"`).join(" ")}`;
-        const result = execSync(cmd, {
+        // No shell: args go to node verbatim.
+        const result = execFileSync(process.execPath, [WALLET_CONNECT_CLI, ...args], {
             encoding: "utf-8",
-            timeout: 5 * 60 * 1000,
+            // Longer than wallet-connect's own 5 min wallet wait, so it reports its timeout first.
+            timeout: 6 * 60 * 1000,
             env: {
                 ...process.env,
                 WALLETCONNECT_PROJECT_ID: process.env.WALLETCONNECT_PROJECT_ID,

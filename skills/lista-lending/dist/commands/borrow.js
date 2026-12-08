@@ -6,6 +6,7 @@ import { printJson, exitWithCode } from "./shared/output.js";
 import { buildSdkErrorOutput } from "./shared/errors.js";
 import { executeBorrowTransaction } from "./borrow/execute.js";
 import { buildBorrowSimulationPayload } from "./borrow/simulate.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdBorrow(args) {
     const ctx = loadContext();
     let marketId;
@@ -44,7 +45,7 @@ export async function cmdBorrow(args) {
             });
             exitWithCode(1);
         }
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         printJson(buildSdkErrorOutput(message, {
             targetType: TargetType.Market,
             targetId: marketId,

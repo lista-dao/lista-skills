@@ -6,6 +6,7 @@ import { renderHelp } from "./cli/help.js";
 import { loadCliMeta } from "./cli/meta.js";
 import { runCommand } from "./cli/run.js";
 import { printErrorJson } from "./commands/shared/output.js";
+import { redactUrls } from "./utils/redact.js";
 
 const parsed = parseCliInput();
 setupDebugLogFile("@lista-dao/lista-lending-skill", parsed.debugLogFile);
@@ -32,6 +33,6 @@ runCommand(
   },
   meta
 ).catch((err: Error) => {
-  printErrorJson({ error: err.message });
+  printErrorJson({ error: redactUrls(err.message) });
   process.exit(1);
 });

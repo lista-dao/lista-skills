@@ -17,6 +17,7 @@ import { printJson, exitWithCode } from "./shared/output.js";
 import { buildExecutionFailureOutput, buildPendingExecutionOutput, ensureStepsGenerated, } from "./shared/tx.js";
 import { buildSdkErrorOutput } from "./shared/errors.js";
 import { buildMarketPositionPayload, getExceedsWithdrawableError, getWithdrawAllHasDebtError, getWithdrawNoCollateralError, } from "./shared/market.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdMarketWithdraw(args) {
     const ctx = loadContext();
     let operationContext;
@@ -69,6 +70,7 @@ export async function cmdMarketWithdraw(args) {
         // 4. Execute steps via lista-wallet-connect
         const results = await executeSteps(steps, {
             topic: walletTopic,
+            address: walletAddress,
             chain,
         });
         // 5. Check result
@@ -110,7 +112,7 @@ export async function cmdMarketWithdraw(args) {
             });
             exitWithCode(1);
         }
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         printJson(buildSdkErrorOutput(message, {
             targetType: TargetType.Market,
             targetId: operationContext?.marketId,

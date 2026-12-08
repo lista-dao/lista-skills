@@ -110,6 +110,24 @@ function parseCliInput() {
 // src/cli/debug-log.ts
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, resolve } from "path";
+
+// src/utils/redact.ts
+var URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
+function redactUrls(text) {
+  return text.replace(URL_PATTERN, (match) => {
+    const raw = match.replace(/[.,;:)\]]+$/, "");
+    const trailing = match.slice(raw.length);
+    try {
+      const url = new URL(raw);
+      const hasSecretParts = url.username || url.password || url.pathname.length > 1 || url.search || url.hash;
+      return `${url.protocol}//${url.host}${hasSecretParts ? "/<redacted>" : ""}${trailing}`;
+    } catch {
+      return `<redacted-url>${trailing}`;
+    }
+  });
+}
+
+// src/cli/debug-log.ts
 function writeRecord(filePath, record) {
   try {
     appendFileSync(filePath, `${JSON.stringify(record)}
@@ -143,8 +161,9 @@ function isStructuredJson(value) {
 function patchWriteStream(streamName, stream, filePath, skill) {
   const originalWrite = stream.write.bind(stream);
   let buffer = "";
-  const emitLine = (line) => {
-    if (!line) return;
+  const emitLine = (rawLine) => {
+    if (!rawLine) return;
+    const line = redactUrls(rawLine);
     const parsed2 = parseJsonIfPossible(line);
     const record = {
       ts: (/* @__PURE__ */ new Date()).toISOString(),
@@ -212,7 +231,7 @@ function setupDebugLogFile(skill, cliLogFile) {
     line: "debug_log_enabled",
     config: {
       filePath,
-      argv: process.argv.slice(2)
+      argv: process.argv.slice(2).map(redactUrls)
     }
   });
   return filePath;
@@ -522,7 +541,7 @@ async function getMarketRuntimeData(chainId, marketId, walletAddress) {
 }
 
 // src/executor.ts
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 
 // src/utils/tx-error.ts
 function toText2(value) {
@@ -591,6 +610,13 @@ function mapWalletConnectResponse(response, step, explorerUrl) {
       step
     };
   }
+  if (response.status === "timeout") {
+    return {
+      status: "timeout",
+      reason: "wallet_request_timeout",
+      step
+    };
+  }
   if (response.status === "rejected") {
     return {
       status: "rejected",
@@ -615,6 +641,13 @@ function mapExecutionError(err, step) {
       step
     };
   }
+  if (responses.some((r) => r.status === "timeout") || err?.code === "ETIMEDOUT") {
+    return {
+      status: "timeout",
+      reason: "wallet_request_timeout",
+      step
+    };
+  }
   const rejected = responses.find((r) => r.status === "rejected");
   if (rejected) {
     return {
@@ -623,7 +656,7 @@ function mapExecutionError(err, step) {
       step
     };
   }
-  const message = err?.message || String(err);
+  const message = redactUrls(err?.message || String(err));
   if (message.includes("User rejected") || message.includes("rejected")) {
     return {
       status: "rejected",
@@ -755,12 +788,14 @@ async function waitForTransactionFinality(chain, txHash) {
 
 // src/executor.ts
 async function executeStep(step, options) {
-  const { topic, chain = "eip155:56" } = options;
+  const { topic, address, chain = "eip155:56" } = options;
   const { params } = step;
   const args = [
     "call",
     "--topic",
     topic,
+    "--address",
+    address,
     "--chain",
     chain,
     "--to",
@@ -772,10 +807,10 @@ async function executeStep(step, options) {
     args.push("--value", params.value.toString());
   }
   try {
-    const cmd = `node "${WALLET_CONNECT_CLI}" ${args.map((a) => `"${a}"`).join(" ")}`;
-    const result = execSync(cmd, {
+    const result = execFileSync(process.execPath, [WALLET_CONNECT_CLI, ...args], {
       encoding: "utf-8",
-      timeout: 5 * 60 * 1e3,
+      // Longer than wallet-connect's own 5 min wallet wait, so it reports its timeout first.
+      timeout: 6 * 60 * 1e3,
       env: {
         ...process.env,
         WALLETCONNECT_PROJECT_ID: process.env.WALLETCONNECT_PROJECT_ID
@@ -1080,6 +1115,9 @@ function requireWalletTopic(value) {
       "No wallet connected. Use 'select' or provide --wallet-topic"
     );
   }
+  if (!/^[0-9a-fA-F]{64}$/.test(value)) {
+    throw new InputValidationError("Invalid wallet topic: expected 64 hex characters");
+  }
   return value;
 }
 function requireMarketId(value) {
@@ -1313,6 +1351,7 @@ async function cmdDeposit(args) {
     );
     const results = await executeSteps(steps, {
       topic: walletTopic,
+      address: walletAddress,
       chain
     });
     const lastResult = results[results.length - 1];
@@ -1363,7 +1402,7 @@ async function cmdDeposit(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "vault" /* Vault */,
@@ -1427,6 +1466,7 @@ async function cmdWithdraw(args) {
     );
     const results = await executeSteps(steps, {
       topic: walletTopic,
+      address: walletAddress,
       chain
     });
     const lastResult = results[results.length - 1];
@@ -1477,7 +1517,7 @@ async function cmdWithdraw(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "vault" /* Vault */,
@@ -1500,7 +1540,7 @@ async function cmdConfig(args) {
       const customUrl = config.rpcUrls[chain];
       const defaultUrl = DEFAULT_RPCS[chain]?.[0];
       rpcStatus[chain] = {
-        url: customUrl || defaultUrl || "not configured",
+        url: redactUrls(customUrl || defaultUrl || "not configured"),
         source: customUrl ? "custom" : "default"
       };
     }
@@ -1527,7 +1567,7 @@ async function cmdConfig(args) {
         status: "success",
         action: "set_rpc",
         chain: args.chain,
-        url: args.url
+        url: redactUrls(args.url)
       });
     } catch (err) {
       printJson({
@@ -1550,7 +1590,7 @@ async function cmdConfig(args) {
         status: "success",
         action: "clear_rpc",
         chain: args.chain,
-        revertedTo: defaultUrl
+        revertedTo: redactUrls(defaultUrl)
       });
     } catch (err) {
       printJson({
@@ -1841,7 +1881,7 @@ async function fetchVaultPositions(userAddress) {
           hasPosition: mapped.hasPosition
         };
       } catch (err) {
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         return mapVaultErrorPosition(h, chain, message);
       }
     }
@@ -1953,7 +1993,7 @@ async function fetchMarketPositions(userAddress) {
           isWhitelisted: mapped.isWhitelisted
         };
       } catch (err) {
-        const message = err.message || String(err);
+        const message = redactUrls(err.message || String(err));
         return mapMarketErrorPosition(h, chain, message);
       }
     }
@@ -2082,7 +2122,7 @@ async function cmdVaults(args) {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: err.message
+      message: redactUrls(err.message)
     });
     process.exit(1);
   }
@@ -2203,7 +2243,7 @@ async function cmdMarkets(args) {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: err.message
+      message: redactUrls(err.message)
     });
     process.exit(1);
   }
@@ -2335,7 +2375,7 @@ async function cmdHoldings(args) {
     printJson({
       status: "error",
       reason: "sdk_error",
-      message: err.message
+      message: redactUrls(err.message)
     });
     process.exit(1);
   }
@@ -2453,7 +2493,7 @@ async function runSelectMarket(args) {
       }
     };
   } catch (err) {
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     if (message.includes("market not found") || message.includes("invalid")) {
       return {
         exitCode: 1,
@@ -2605,7 +2645,7 @@ async function runSelectVault(args) {
       }
     };
   } catch (err) {
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     if (message.includes("vault not found") || message.includes("invalid")) {
       return {
         exitCode: 1,
@@ -2738,6 +2778,7 @@ async function cmdSupply(args) {
     );
     const results = await executeSteps(steps, {
       topic: walletTopic,
+      address: walletAddress,
       chain
     });
     const lastResult = results[results.length - 1];
@@ -2777,7 +2818,7 @@ async function cmdSupply(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "market" /* Market */,
@@ -2826,6 +2867,7 @@ async function executeBorrowTransaction(runtime, amount) {
   );
   const results = await executeSteps(steps, {
     topic: walletTopic,
+    address: walletAddress,
     chain
   });
   const lastResult = results[results.length - 1];
@@ -2973,7 +3015,7 @@ async function cmdBorrow(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "market" /* Market */,
@@ -3006,6 +3048,7 @@ async function executeRepayTransaction(runtime, args) {
   );
   const results = await executeSteps(steps, {
     topic: walletTopic,
+    address: walletAddress,
     chain
   });
   const lastResult = results[results.length - 1];
@@ -3155,7 +3198,7 @@ async function cmdRepay(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "market" /* Market */,
@@ -3227,6 +3270,7 @@ async function cmdMarketWithdraw(args) {
     );
     const results = await executeSteps(steps, {
       topic: walletTopic,
+      address: walletAddress,
       chain
     });
     const lastResult = results[results.length - 1];
@@ -3265,7 +3309,7 @@ async function cmdMarketWithdraw(args) {
       });
       exitWithCode(1);
     }
-    const message = err.message || String(err);
+    const message = redactUrls(err.message || String(err));
     printJson(
       buildSdkErrorOutput(message, {
         targetType: "market" /* Market */,
@@ -3357,7 +3401,7 @@ runCommand(
   },
   meta
 ).catch((err) => {
-  printErrorJson({ error: err.message });
+  printErrorJson({ error: redactUrls(err.message) });
   process.exit(1);
 });
 export {

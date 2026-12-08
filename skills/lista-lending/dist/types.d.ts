@@ -34,6 +34,10 @@ export type TxRejectedResult = TxResultBase & {
     status: "rejected";
     reason: string;
 };
+export type TxTimeoutResult = TxResultBase & {
+    status: "timeout";
+    reason: string;
+};
 export type TxRevertedResult = TxResultBase & {
     status: "reverted";
     reason: string;
@@ -48,7 +52,7 @@ export type TxNeedsApprovalResult = TxResultBase & {
     spender: string;
     requiredAmount: string;
 };
-export type TxResult = TxSentResult | TxPendingResult | TxRejectedResult | TxRevertedResult | TxErrorResult | TxNeedsApprovalResult;
+export type TxResult = TxSentResult | TxPendingResult | TxRejectedResult | TxTimeoutResult | TxRevertedResult | TxErrorResult | TxNeedsApprovalResult;
 export type { StepParam, BuildVaultDepositParams, BuildVaultWithdrawParams, } from "@lista-dao/moolah-lending-sdk";
 export type { VaultInfo, VaultUserData, MarketUserData, } from "@lista-dao/moolah-lending-sdk";
 export type { Address };

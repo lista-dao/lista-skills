@@ -12,6 +12,7 @@ import {
   redactAddress,
   encodeEvmMessage,
   requestWithTimeout,
+  walletRequestFailure,
 } from "../helpers.js";
 import { printErrorJson, printJson } from "../output.js";
 import type { ParsedArgs } from "../types.js";
@@ -76,7 +77,7 @@ export async function cmdAuth(args: ParsedArgs): Promise<void> {
       message,
     });
   } catch (err) {
-    printJson({ status: "rejected", error: (err as Error).message });
+    printJson(walletRequestFailure(err));
   }
 
   await client.core.relayer.transportClose().catch(() => {});

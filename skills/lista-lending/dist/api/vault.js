@@ -5,6 +5,7 @@ import { normalizeHoldingChain } from "../utils/validators.js";
 import { mapVaultUserPosition } from "../utils/position.js";
 import { mapVaultErrorPosition } from "./error-position.js";
 import { getTotalBudget, getVaultConcurrency, mapByChainWithConcurrency, safeNormalizeHoldingChain, sortByNumericDesc, toAddress, toApiChainFilter, withRpcGuard, } from "./shared.js";
+import { redactUrls } from "../utils/redact.js";
 export async function fetchVaults(query = {}) {
     const { chain = "eip155:56", page = 1, pageSize = 100, sort, order, zone, keyword, assets, curators, } = query;
     const sdk = getSDK();
@@ -67,7 +68,7 @@ export async function fetchVaultPositions(userAddress) {
             };
         }
         catch (err) {
-            const message = err.message || String(err);
+            const message = redactUrls(err.message || String(err));
             return mapVaultErrorPosition(h, chain, message);
         }
     });

@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, resolve } from "path";
+import { redactUrls } from "../utils/redact.js";
 function writeRecord(filePath, record) {
     try {
         appendFileSync(filePath, `${JSON.stringify(record)}\n`, "utf8");
@@ -36,9 +37,11 @@ function isStructuredJson(value) {
 function patchWriteStream(streamName, stream, filePath, skill) {
     const originalWrite = stream.write.bind(stream);
     let buffer = "";
-    const emitLine = (line) => {
-        if (!line)
+    const emitLine = (rawLine) => {
+        if (!rawLine)
             return;
+        // Covers URLs printed by dependencies, which never pass through our own output helpers.
+        const line = redactUrls(rawLine);
         const parsed = parseJsonIfPossible(line);
         const record = {
             ts: new Date().toISOString(),
@@ -111,7 +114,7 @@ export function setupDebugLogFile(skill, cliLogFile) {
         line: "debug_log_enabled",
         config: {
             filePath,
-            argv: process.argv.slice(2),
+            argv: process.argv.slice(2).map(redactUrls),
         },
     });
     return filePath;

@@ -20,6 +20,7 @@ export async function executeRepayTransaction(runtime, args) {
     }));
     const results = await executeSteps(steps, {
         topic: walletTopic,
+        address: walletAddress,
         chain,
     });
     const lastResult = results[results.length - 1];

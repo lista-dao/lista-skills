@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "fs";
 import { dirname, resolve } from "path";
+import { redactUrls } from "../redact.js";
 
 type StreamName = "stdout" | "stderr";
 type WriteCallback = (err?: Error | null) => void;
@@ -51,8 +52,10 @@ function patchWriteStream(
   const originalWrite = stream.write.bind(stream) as typeof stream.write;
   let buffer = "";
 
-  const emitLine = (line: string): void => {
-    if (!line) return;
+  const emitLine = (rawLine: string): void => {
+    if (!rawLine) return;
+    // Covers URLs printed by dependencies, which never pass through our own output helpers.
+    const line = redactUrls(rawLine);
     const parsed = parseJsonIfPossible(line);
     const record: Record<string, unknown> = {
       ts: new Date().toISOString(),
@@ -137,7 +140,7 @@ export function setupDebugLogFile(skill: string, cliLogFile?: string): string | 
     line: "debug_log_enabled",
     config: {
       filePath,
-      argv: process.argv.slice(2),
+      argv: process.argv.slice(2).map(redactUrls),
     },
   });
 

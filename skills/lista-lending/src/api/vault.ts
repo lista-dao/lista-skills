@@ -21,6 +21,7 @@ import {
   toApiChainFilter,
   withRpcGuard,
 } from "./shared.js";
+import { redactUrls } from "../utils/redact.js";
 
 export async function fetchVaults(
   query: VaultListQuery = {}
@@ -119,7 +120,7 @@ export async function fetchVaultPositions(
           hasPosition: mapped.hasPosition,
         };
       } catch (err) {
-        const message = (err as Error).message || String(err);
+        const message = redactUrls((err as Error).message || String(err));
         return mapVaultErrorPosition(h, chain, message);
       }
     }

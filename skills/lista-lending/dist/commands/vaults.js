@@ -7,6 +7,7 @@ import { setLastFilters } from "../context.js";
 import { printJson } from "./shared/output.js";
 import { formatVaultDisplay } from "../presenters/lending.js";
 import { isPositiveInteger, isSupportedChain, isValidOrder, } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdVaults(args) {
     const chain = args.chain || "eip155:56";
     if (!isSupportedChain(chain, SUPPORTED_CHAINS)) {
@@ -106,7 +107,7 @@ export async function cmdVaults(args) {
         printJson({
             status: "error",
             reason: "sdk_error",
-            message: err.message,
+            message: redactUrls(err.message),
         });
         process.exit(1);
     }

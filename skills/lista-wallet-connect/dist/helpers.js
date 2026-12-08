@@ -6,15 +6,24 @@ import { normalize } from "viem/ens";
 import { createPublicClient, http } from "viem";
 import { mainnet } from "viem/chains";
 import { printErrorJson, printJson, stringifyJson } from "./output.js";
+import { redactUrls } from "./redact.js";
 /**
  * Find an account in session matching a namespace (e.g. "eip155").
+ * When `address` is given, only accounts with that address are considered.
  */
-export function findAccount(accounts, chainHint) {
+export function findAccount(accounts, chainHint, address) {
+    if (address) {
+        const wanted = address.toLowerCase();
+        accounts = accounts.filter((a) => a.split(":")[2]?.toLowerCase() === wanted);
+    }
     if (!chainHint)
         return accounts[0] || null;
     const exact = accounts.find((a) => a.startsWith(chainHint + ":") || a.startsWith(chainHint));
     if (exact)
         return exact;
+    // A pinned sender must be in the session for this chain: no namespace fallback.
+    if (address)
+        return null;
     const ns = chainHint.split(":")[0];
     return accounts.find((a) => a.startsWith(ns + ":")) || null;
 }
@@ -65,9 +74,17 @@ export function requireSession(sessions, topic) {
 /**
  * Require an account matching a chain hint in session, or exit.
  */
-export function requireAccount(sessionData, chainHint, label = "matching") {
-    const account = findAccount(sessionData.accounts, chainHint);
+export function requireAccount(sessionData, chainHint, label = "matching", address) {
+    const account = findAccount(sessionData.accounts, chainHint, address);
     if (!account) {
+        if (address) {
+            printErrorJson({
+                error: `Address ${address} is not an account of this session for ${chainHint}`,
+                chainHint,
+                address,
+            });
+            process.exit(1);
+        }
         printErrorJson({ error: `No ${label} account found`, chainHint });
         process.exit(1);
     }
@@ -84,6 +101,39 @@ export async function resolveAddress(addressOrEns) {
     if (!resolved)
         throw new Error(`Could not resolve ENS name: ${addressOrEns}`);
     return resolved;
+}
+/**
+ * Local wait limit hit. The wallet may still approve the request later,
+ * so this must not be treated as a rejection.
+ */
+export class WalletRequestTimeoutError extends Error {
+    constructor(timeoutMs) {
+        super(`No wallet response after ${Math.round(timeoutMs / 1000)}s. The request may still be pending in the wallet and can be approved later; check the wallet and the chain before retrying, do not resend blindly.`);
+        this.name = "WalletRequestTimeoutError";
+    }
+}
+// Explicit "user rejected" answers: EIP-1193 4001, WalletConnect 5000-5003.
+const USER_REJECTION_CODES = new Set([4001, 5000, 5001, 5002, 5003]);
+const USER_REJECTION_MESSAGE = /user (rejected|denied|declined|cancell?ed|disapproved)|rejected by (the )?user/i;
+/**
+ * Terminal payload for a failed wallet request. Only an explicit wallet
+ * rejection is `rejected`; after any other failure (relay drop, expired
+ * session, ...) the request may still reach the wallet, so it is `error`.
+ */
+export function walletRequestFailure(err) {
+    const error = redactUrls(err?.message || String(err));
+    if (err instanceof WalletRequestTimeoutError)
+        return { status: "timeout", error };
+    const code = err?.code;
+    if ((typeof code === "number" && USER_REJECTION_CODES.has(code)) ||
+        USER_REJECTION_MESSAGE.test(error)) {
+        return { status: "rejected", error };
+    }
+    return {
+        status: "error",
+        error,
+        hint: "The wallet did not confirm a rejection, so the request may still be pending. Check the wallet and the chain before retrying; do not resend blindly.",
+    };
 }
 /**
  * Wrap client.request with timeout and emit a single waiting status event.
@@ -112,7 +162,7 @@ export async function requestWithTimeout(client, requestParams, { timeoutMs = 30
     return Promise.race([
         client.request(requestParams),
         new Promise((_, reject) => {
-            setTimeout(() => reject(new Error("Request timed out after 5 minutes -- user did not respond")), timeoutMs);
+            setTimeout(() => reject(new WalletRequestTimeoutError(timeoutMs)), timeoutMs);
         }),
     ]);
 }

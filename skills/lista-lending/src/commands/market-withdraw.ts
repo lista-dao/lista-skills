@@ -39,6 +39,7 @@ import {
   getWithdrawAllHasDebtError,
   getWithdrawNoCollateralError,
 } from "./shared/market.js";
+import { redactUrls } from "../utils/redact.js";
 
 export async function cmdMarketWithdraw(args: ParsedArgs): Promise<void> {
   const ctx = loadContext();
@@ -119,6 +120,7 @@ export async function cmdMarketWithdraw(args: ParsedArgs): Promise<void> {
     // 4. Execute steps via lista-wallet-connect
     const results = await executeSteps(steps, {
       topic: walletTopic!,
+      address: walletAddress,
       chain,
     });
 
@@ -165,7 +167,7 @@ export async function cmdMarketWithdraw(args: ParsedArgs): Promise<void> {
       exitWithCode(1);
     }
 
-    const message = (err as Error).message || String(err);
+    const message = redactUrls((err as Error).message || String(err));
 
     printJson(
       buildSdkErrorOutput(message, {

@@ -2,7 +2,7 @@
  * Transaction executor - bridges SDK steps to lista-wallet-connect call command
  */
 
-import { execSync } from "child_process";
+import { execFileSync } from "child_process";
 import type { StepParam } from "@lista-dao/moolah-lending-sdk";
 import type { TxResult } from "./types.js";
 import { mapWalletConnectResponse, mapExecutionError } from "./utils/tx-error.js";
@@ -11,6 +11,8 @@ import { waitForTransactionFinality } from "./executor/receipt.js";
 
 export interface ExecuteOptions {
   topic: string;
+  /** Expected sender; wallet-connect fails if the session does not hold it. */
+  address: string;
   chain?: string;
 }
 
@@ -18,13 +20,15 @@ export async function executeStep(
   step: StepParam,
   options: ExecuteOptions
 ): Promise<TxResult> {
-  const { topic, chain = "eip155:56" } = options;
+  const { topic, address, chain = "eip155:56" } = options;
   const { params } = step;
 
   const args = [
     "call",
     "--topic",
     topic,
+    "--address",
+    address,
     "--chain",
     chain,
     "--to",
@@ -38,10 +42,11 @@ export async function executeStep(
   }
 
   try {
-    const cmd = `node "${WALLET_CONNECT_CLI}" ${args.map((a) => `"${a}"`).join(" ")}`;
-    const result = execSync(cmd, {
+    // No shell: args go to node verbatim.
+    const result = execFileSync(process.execPath, [WALLET_CONNECT_CLI, ...args], {
       encoding: "utf-8",
-      timeout: 5 * 60 * 1000,
+      // Longer than wallet-connect's own 5 min wallet wait, so it reports its timeout first.
+      timeout: 6 * 60 * 1000,
       env: {
         ...process.env,
         WALLETCONNECT_PROJECT_ID: process.env.WALLETCONNECT_PROJECT_ID,

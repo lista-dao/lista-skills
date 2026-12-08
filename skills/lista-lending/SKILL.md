@@ -532,7 +532,10 @@ node dist/cli/cli.bundle.mjs market-withdraw --withdraw-all
 - Transactions are built by SDK and executed through `lista-wallet-connect` `call` command.
 - `call` performs simulation by default before requesting wallet signature.
 - If simulation fails, result is returned as error/reverted and no signing request is sent.
+- The transaction sender is pinned to the selected wallet address; if the wallet session does not hold that address, the command fails instead of sending from another account.
 - If user rejects in wallet, command returns `status: "rejected", reason: "user_rejected"`.
+- If the wallet does not answer within the wait limit, command returns `status: "timeout", reason: "wallet_request_timeout"`. The request may still be pending in the wallet and can be approved later; do not retry automatically. Ask the user to check the wallet and check the chain (explorer / position) before any retry.
+- Any other wallet-request failure (relay disconnect, expired session) returns `status: "error"` with the wallet-connect message as `reason`. It is not a rejection: the request may still be pending, so apply the same no-auto-retry rule as for `timeout`.
 - For multi-step operations (approve + action), responses include completed step count and failed/pending step.
 
 ## Typical Workflows
@@ -575,3 +578,4 @@ node dist/cli/cli.bundle.mjs market-withdraw --amount 1
 2. Confirm chain (`eip155:56` vs `eip155:1`) before sending tx.
 3. Prefer `borrow --simulate` before first borrow on a market.
 4. Treat `user_rejected` as normal user decision, not protocol failure.
+5. Never auto-retry after `timeout` or a wallet-request `error`; the earlier request may still be approved and would send twice.

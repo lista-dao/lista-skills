@@ -5,6 +5,7 @@ import { fetchMarketPositions, fetchUserPositions, fetchVaultPositions } from ".
 import { loadContext, setLastFilters } from "../context.js";
 import { printJson } from "./shared/output.js";
 import { isValidAddress } from "../utils/validators.js";
+import { redactUrls } from "../utils/redact.js";
 export async function cmdHoldings(args) {
     const ctx = loadContext();
     const address = args.address || ctx.userAddress;
@@ -136,7 +137,7 @@ export async function cmdHoldings(args) {
         printJson({
             status: "error",
             reason: "sdk_error",
-            message: err.message,
+            message: redactUrls(err.message),
         });
         process.exit(1);
     }
