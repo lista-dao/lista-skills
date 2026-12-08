@@ -14,7 +14,7 @@ import {
   parseAccount,
   resolveAddress,
   requestWithTimeout,
-  WalletRequestTimeoutError,
+  walletRequestFailure,
 } from "../helpers.js";
 import { redactUrls } from "../redact.js";
 import { printErrorJson, printJson, stringifyJson } from "../output.js";
@@ -147,11 +147,7 @@ export async function cmdCall(args: ParsedArgs): Promise<void> {
       explorer: explorerUrl ? `${explorerUrl}${txHash}` : undefined,
     });
   } catch (err) {
-    if (err instanceof WalletRequestTimeoutError) {
-      printJson({ status: "timeout", error: err.message });
-    } else {
-      printJson({ status: "rejected", error: (err as Error).message });
-    }
+    printJson(walletRequestFailure(err));
   }
 
   await client.core.relayer.transportClose().catch(() => {});

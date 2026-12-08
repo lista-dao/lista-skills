@@ -4,7 +4,7 @@
 import { getClient } from "../client.js";
 import { loadSessions } from "../storage.js";
 import { getRpcCandidatesForChain, } from "../rpc.js";
-import { requireSession, requireAccount, parseAccount, resolveAddress, requestWithTimeout, WalletRequestTimeoutError, } from "../helpers.js";
+import { requireSession, requireAccount, parseAccount, resolveAddress, requestWithTimeout, walletRequestFailure, } from "../helpers.js";
 import { redactUrls } from "../redact.js";
 import { printErrorJson, printJson, stringifyJson } from "../output.js";
 import { EXPLORER_URLS } from "./call/constants.js";
@@ -115,12 +115,7 @@ export async function cmdCall(args) {
         });
     }
     catch (err) {
-        if (err instanceof WalletRequestTimeoutError) {
-            printJson({ status: "timeout", error: err.message });
-        }
-        else {
-            printJson({ status: "rejected", error: err.message });
-        }
+        printJson(walletRequestFailure(err));
     }
     await client.core.relayer.transportClose().catch(() => { });
     process.exit(0);

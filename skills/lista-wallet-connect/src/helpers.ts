@@ -9,6 +9,7 @@ import { mainnet } from "viem/chains";
 import type { SignClient } from "@walletconnect/sign-client";
 import type { Sessions } from "./types.js";
 import { printErrorJson, printJson, stringifyJson } from "./output.js";
+import { redactUrls } from "./redact.js";
 
 /**
  * Find an account in session matching a namespace (e.g. "eip155").
@@ -26,6 +27,8 @@ export function findAccount(
   if (!chainHint) return accounts[0] || null;
   const exact = accounts.find((a) => a.startsWith(chainHint + ":") || a.startsWith(chainHint));
   if (exact) return exact;
+  // A pinned sender must be in the session for this chain: no namespace fallback.
+  if (address) return null;
   const ns = chainHint.split(":")[0];
   return accounts.find((a) => a.startsWith(ns + ":")) || null;
 }
@@ -122,6 +125,37 @@ export class WalletRequestTimeoutError extends Error {
     );
     this.name = "WalletRequestTimeoutError";
   }
+}
+
+// Explicit "user rejected" answers: EIP-1193 4001, WalletConnect 5000-5003.
+const USER_REJECTION_CODES = new Set([4001, 5000, 5001, 5002, 5003]);
+const USER_REJECTION_MESSAGE =
+  /user (rejected|denied|declined|cancell?ed|disapproved)|rejected by (the )?user/i;
+
+/**
+ * Terminal payload for a failed wallet request. Only an explicit wallet
+ * rejection is `rejected`; after any other failure (relay drop, expired
+ * session, ...) the request may still reach the wallet, so it is `error`.
+ */
+export function walletRequestFailure(err: unknown): {
+  status: "timeout" | "rejected" | "error";
+  error: string;
+  hint?: string;
+} {
+  const error = redactUrls((err as Error)?.message || String(err));
+  if (err instanceof WalletRequestTimeoutError) return { status: "timeout", error };
+  const code = (err as { code?: unknown } | null)?.code;
+  if (
+    (typeof code === "number" && USER_REJECTION_CODES.has(code)) ||
+    USER_REJECTION_MESSAGE.test(error)
+  ) {
+    return { status: "rejected", error };
+  }
+  return {
+    status: "error",
+    error,
+    hint: "The wallet did not confirm a rejection, so the request may still be pending. Check the wallet and the chain before retrying; do not resend blindly.",
+  };
 }
 
 /**

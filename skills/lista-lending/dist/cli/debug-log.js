@@ -37,9 +37,11 @@ function isStructuredJson(value) {
 function patchWriteStream(streamName, stream, filePath, skill) {
     const originalWrite = stream.write.bind(stream);
     let buffer = "";
-    const emitLine = (line) => {
-        if (!line)
+    const emitLine = (rawLine) => {
+        if (!rawLine)
             return;
+        // Covers URLs printed by dependencies, which never pass through our own output helpers.
+        const line = redactUrls(rawLine);
         const parsed = parseJsonIfPossible(line);
         const record = {
             ts: new Date().toISOString(),

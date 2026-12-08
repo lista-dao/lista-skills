@@ -161,8 +161,9 @@ function isStructuredJson(value) {
 function patchWriteStream(streamName, stream, filePath, skill) {
   const originalWrite = stream.write.bind(stream);
   let buffer = "";
-  const emitLine = (line) => {
-    if (!line) return;
+  const emitLine = (rawLine) => {
+    if (!rawLine) return;
+    const line = redactUrls(rawLine);
     const parsed2 = parseJsonIfPossible(line);
     const record = {
       ts: (/* @__PURE__ */ new Date()).toISOString(),
@@ -1115,7 +1116,7 @@ function requireWalletTopic(value) {
     );
   }
   if (!/^[0-9a-fA-F]{64}$/.test(value)) {
-    throw new InputValidationError(`Invalid wallet topic: ${value}`);
+    throw new InputValidationError("Invalid wallet topic: expected 64 hex characters");
   }
   return value;
 }

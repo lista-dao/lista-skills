@@ -4,7 +4,7 @@
 import { randomBytes } from "crypto";
 import { getClient } from "../client.js";
 import { loadSessions, saveSession } from "../storage.js";
-import { requireSession, requireAccount, parseAccount, redactAddress, encodeEvmMessage, requestWithTimeout, WalletRequestTimeoutError, } from "../helpers.js";
+import { requireSession, requireAccount, parseAccount, redactAddress, encodeEvmMessage, requestWithTimeout, walletRequestFailure, } from "../helpers.js";
 import { printErrorJson, printJson } from "../output.js";
 export async function cmdAuth(args) {
     if (!args.topic) {
@@ -61,12 +61,7 @@ export async function cmdAuth(args) {
         });
     }
     catch (err) {
-        if (err instanceof WalletRequestTimeoutError) {
-            printJson({ status: "timeout", error: err.message });
-        }
-        else {
-            printJson({ status: "rejected", error: err.message });
-        }
+        printJson(walletRequestFailure(err));
     }
     await client.core.relayer.transportClose().catch(() => { });
     process.exit(0);

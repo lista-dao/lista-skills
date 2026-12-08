@@ -95,6 +95,7 @@ You can override it by exporting `WALLETCONNECT_PROJECT_ID` in your shell.
 - Continue consuming output until a terminal status is received.
 - Terminal statuses: `paired`, `authenticated`, `signed`, `sent`, `rejected`, `timeout`, `simulation_failed`, `error`.
 - `timeout` (`auth`, `call`) means the wallet did not answer within the local wait limit (5 minutes). It is not a rejection: the request may still be pending in the wallet and can be approved later. Do not resend automatically; ask the user to check the wallet, and for `call` check the chain (sender nonce or explorer) before any retry.
+- `error` after a wallet request (`auth`, `call`) means the request failed without an explicit wallet rejection (for example a relay disconnect or an expired session). Like `timeout`, the request may still be pending: do not resend automatically. Only `rejected` means the user declined in the wallet.
 - If no terminal status arrives before process timeout, treat it like `timeout`: report it and do not resend blindly.
 - For `pair`, always try image delivery first (`qrPath` attachment, then `qrMarkdown` if supported).
 - Only send `uri` (`wc:`) when image rendering/delivery is unsupported or fails.

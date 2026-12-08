@@ -52,8 +52,10 @@ function patchWriteStream(
   const originalWrite = stream.write.bind(stream) as typeof stream.write;
   let buffer = "";
 
-  const emitLine = (line: string): void => {
-    if (!line) return;
+  const emitLine = (rawLine: string): void => {
+    if (!rawLine) return;
+    // Covers URLs printed by dependencies, which never pass through our own output helpers.
+    const line = redactUrls(rawLine);
     const parsed = parseJsonIfPossible(line);
     const record: Record<string, unknown> = {
       ts: new Date().toISOString(),

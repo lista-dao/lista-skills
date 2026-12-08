@@ -15,7 +15,7 @@ function requireWalletTopic(value) {
         throw new InputValidationError("No wallet connected. Use 'select' or provide --wallet-topic");
     }
     if (!/^[0-9a-fA-F]{64}$/.test(value)) {
-        throw new InputValidationError(`Invalid wallet topic: ${value}`);
+        throw new InputValidationError("Invalid wallet topic: expected 64 hex characters");
     }
     return value;
 }

@@ -32,7 +32,7 @@ function requireWalletTopic(value: string | null | undefined): string {
     );
   }
   if (!/^[0-9a-fA-F]{64}$/.test(value)) {
-    throw new InputValidationError(`Invalid wallet topic: ${value}`);
+    throw new InputValidationError("Invalid wallet topic: expected 64 hex characters");
   }
   return value;
 }
